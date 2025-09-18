@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql" // ganti ke mysql/sqlite jika perlu
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tokens    RefreshToken[]
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+  userAgent String?
+  ip        String?
+}
+
+model Category {
+  id      Int @id @default(autoincrement())
+  name    String
+  slug    String @unique
+  product Product[]
+}
+
+model Product {
+  id      Int @id @default(autoincrement())
+  name    String
+  slug    String @unique
+  categoryId Int
+  category Category @relation(fields: [categoryId],references: [id],onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
