@@ -2,16 +2,54 @@
 import * as productService from "../services/product/product.service.js";
 import {success,notFound, error} from "../utils/response.js"
 
-export async function store(req, res, next) {
+
+function toRelativeUploadsPath(absPath) {
+  return absPath.replace(process.cwd(), "").replace(/\\/g, "/").replace(/^\/?/, "/");
+}
+
+function toAbsolutePath(relPath) {
+  return path.join(process.cwd(), relPath.replace(/^\//, ""));
+}
+
+
+export async function store(req, res) {
   try {
-    const { name,categoryId } = req.body;
-    if (!name || !name.trim()) {
-      return res.status(400).json({ message: "name wajib diisi" });
+    const { name, categoryId } = req.body;
+    const priceRaw = req.body.price; // boleh string "19999.99"
+    const stockRaw = req.body.stock; // boleh string "10"
+
+    // --- validasi dasar ---
+    if (!name || !name.trim()) return res.status(400).json({ message: "name wajib diisi" });
+    if (!categoryId) return res.status(400).json({ message: "categoryId wajib diisi" });
+    if (priceRaw === undefined || priceRaw === null || priceRaw === "")
+      return res.status(400).json({ message: "price wajib diisi" });
+    if (stockRaw === undefined || stockRaw === null || stockRaw === "")
+      return res.status(400).json({ message: "stock wajib diisi" });
+
+    // validasi angka
+    if (isNaN(Number(stockRaw))) return res.status(400).json({ message: "stock harus angka" });
+    if (isNaN(Number(priceRaw))) return res.status(400).json({ message: "price harus angka" });
+
+    let image = undefined;
+    if (req.file) {
+      image = toRelativeUploadsPath(req.file.path);
+    } else if (req.body.image && typeof req.body.image === "string") {
+      image = req.body.image; // URL langsung
     }
-    const result = await productService.store({ name,categoryId });
-    return success(res,result,"Product Success create",201);
+
+    // kirim ke service (service akan handle slug + convert tipe)
+    const result = await productService.store({
+      name,
+      categoryId,
+      price: priceRaw,
+      stock: stockRaw,
+      image, // bisa undefined/null
+    });
+
+    return success(res, result, "Product success create", 201);
   } catch (err) {
-    return error(res,err.message,"Error",500)
+    console.log(err)
+    return error(res, err.messagge, 500);
   }
 }
 
@@ -41,20 +79,62 @@ export async function show(req, res, next) {
     error(res,err.message,500)
   }
 }
-
 export async function update(req, res, next) {
   try {
     const id = Number(req.params.id);
-    const data = await productService.show(id)
+    const data = await productService.show(id);
     if (!data) {
-        return notFound(res,"Product Not Found",404);
+      return notFound(res, "Product Not Found", 404);
     }
-    const { name,categoryId } = req.body;
-    const result = await productService.update(id, { name,categoryId });
+
+    const { name, categoryId } = req.body;
+    const priceRaw = req.body.price;
+    const stockRaw = req.body.stock;
+
+    // validasi dasar
+    if (!name?.trim()) return res.status(400).json({ message: "name wajib diisi" });
+    if (!categoryId) return res.status(400).json({ message: "categoryId wajib diisi" });
+    if (priceRaw === undefined || priceRaw === null || priceRaw === "")
+      return res.status(400).json({ message: "price wajib diisi" });
+    if (stockRaw === undefined || stockRaw === null || stockRaw === "")
+      return res.status(400).json({ message: "stock wajib diisi" });
+
+    // validasi angka
+    if (isNaN(Number(stockRaw))) return res.status(400).json({ message: "stock harus angka" });
+    if (isNaN(Number(priceRaw))) return res.status(400).json({ message: "price harus angka" });
+
+    // handle image
+    let image = undefined;
+    if (req.file) {
+      // kalau ada gambar baru → hapus file lama kalau ada
+      if (data.image) {
+        try {
+          const absOld = toAbsolutePath(data.image);
+          if (fs.existsSync(absOld)) {
+            fs.unlinkSync(absOld);
+            console.log("Old image deleted:", absOld);
+          }
+        } catch (e) {
+          console.warn("Failed to delete old image:", e.message);
+        }
+      }
+      image = toRelativeUploadsPath(req.file.path);
+    } else if (req.body.image && typeof req.body.image === "string") {
+      image = req.body.image; // URL langsung
+    }
+
+    const result = await productService.update(id, {
+      name,
+      categoryId,
+      price: priceRaw,
+      stock: stockRaw,
+      image,
+    });
 
     return res.status(200).json(result);
   } catch (err) {
-   error(res,err.message,500)
+    console.error(err);
+    return error(res, err.message, 500);
   }
 }
 

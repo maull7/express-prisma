@@ -3,18 +3,19 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql" // ganti ke mysql/sqlite jika perlu
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  password  String
-  name      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  tokens    RefreshToken[]
+  id           String        @id @default(cuid())
+  email        String        @unique
+  password     String
+  name         String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  tokens       RefreshToken[]
+  transactions Transaction[] // relasi balik
 }
 
 model RefreshToken {
@@ -30,17 +31,59 @@ model RefreshToken {
 }
 
 model Category {
-  id      Int @id @default(autoincrement())
+  id      Int       @id @default(autoincrement())
   name    String
-  slug    String @unique
+  slug    String    @unique
   product Product[]
 }
 
 model Product {
-  id      Int @id @default(autoincrement())
-  name    String
-  slug    String @unique
-  categoryId Int
-  category Category @relation(fields: [categoryId],references: [id],onDelete: Cascade)
-  createdAt DateTime @default(now())
+  id          Int        @id @default(autoincrement())
+  name        String
+  slug        String     @unique
+  categoryId  Int
+  category    Category   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt   DateTime   @default(now())
+
+  // kolom DB tetap: gambar, harga, stok
+  image       String?    @map("gambar")
+  price       Decimal    @db.Decimal(12,2) @map("harga")
+  stock       Int        @map("stok")
+
+  // relasi ke detail transaksi
+  details     TransactionDetail[]
+}
+
+model Transaction {
+  id         Int                 @id @default(autoincrement())
+  noTrx      String              @unique @map("no_trx")
+  userId     String
+  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // total penyederhanaan: pakai subtotal & total (Decimal)
+  subtotal   Decimal             @db.Decimal(12,2) @map("total_harga")
+  total      Decimal             @db.Decimal(12,2)
+  createdAt  DateTime            @default(now())
+
+  details    TransactionDetail[]
+
+  @@index([userId])
+}
+
+model TransactionDetail {
+  id             Int          @id @default(autoincrement())
+  transactionId  Int
+  productId      Int
+
+  // data penting di detail
+  quantity       Int
+  price          Decimal      @db.Decimal(12,2) // harga item saat transaksi
+
+  transaction    Transaction  @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  product        Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@index([transactionId])
+  @@index([productId])
+  @@unique([transactionId, productId]) // opsional: cegah duplikat produk per transaksi
 }

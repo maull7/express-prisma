@@ -1,7 +1,7 @@
 // src/services/product/product.service.js
 import { prisma } from "../../../config/prisma.js";
 import { slugify } from "../../utils/slug.js";
-
+import { Prisma } from "@prisma/client";
 /** Helper: buat slug unik, opsional exclude id sendiri (saat update) */
 async function uniqueSlugForProduct(base, excludeId = null) {
   let slug = base;
@@ -27,7 +27,7 @@ export async function findAll() {
   });
 }
 
-export async function store({ name, categoryId }) {
+export async function store({ name, categoryId,price,image,stock }) {
   // pastikan input valid
   if (!name) throw new Error("name wajib diisi");
   if (!categoryId) throw new Error("categoryId wajib diisi");
@@ -40,6 +40,9 @@ export async function store({ name, categoryId }) {
       name,
       slug,
       categoryId: Number(categoryId),
+      price: new Prisma.Decimal(String(price)), // aman untuk Decimal
+      stock: Number(stock),                     // <-- KUNCI: ubah ke Int
+      image: image ?? null,
     },
     include: { category: true },
   });
@@ -58,23 +61,27 @@ export async function remove(id) {
   });
 }
 
-export async function update(id, { name, categoryId }) {
+export async function update(id, { name, categoryId,price,stock,image }) {
   const productId = Number(id);
 
   // siapkan payload data yang diubah
-  const data = {};
-  if (typeof name === "string" && name.trim() !== "") {
-    const base = slugify(name);
-    data.name = name;
-    data.slug = await uniqueSlugForProduct(base, productId); // abaikan slug record sendiri
-  }
+
+  const base = slugify(name);
+  const slug = await uniqueSlugForProduct(base);
   if (typeof categoryId !== "undefined") {
-    data.categoryId = Number(categoryId);
+    categoryId = Number(categoryId);
   }
 
   return prisma.product.update({
     where: { id: productId },
-    data,
+    data : {
+      name,
+      slug,
+      categoryId: Number(categoryId),
+      price: new Prisma.Decimal(String(price)), // aman untuk Decimal
+      stock: Number(stock),                     // <-- KUNCI: ubah ke Int
+      image: image ?? null,
+    },
     include: { category: true },
   });
 }
